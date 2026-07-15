@@ -1,139 +1,194 @@
--- ==========================================================
--- CƠ SỞ DỮ LIỆU HỆ THỐNG QUẢN LÝ HGCOMPUTER
--- Hỗ trợ chuẩn Tiếng Việt (utf8mb4)
--- ==========================================================
+-- ========================================================================
+-- HỆ THỐNG QUẢN LÝ THIẾT BỊ ĐIỆN TỬ - HGCOMPUTER
+-- RDBMS: MySQL / MariaDB (Tối ưu cho XAMPP & PHP)
+-- Architecture: Normalized Class Table Inheritance
+-- Hỗ trợ Tiếng Việt 100% (utf8mb4)
+-- ========================================================================
 
 CREATE DATABASE IF NOT EXISTS hgcomputer_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE hgcomputer_db;
 
--- 1. Bảng Khách Hàng (customers)
-CREATE TABLE customers (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    full_name VARCHAR(100) NOT NULL,
-    phone VARCHAR(20) NOT NULL UNIQUE,
-    address TEXT,
-    is_new_customer BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+-- ========================================================================
+-- 1. LOOKUP TABLES (Bảng từ điển dữ liệu)
+-- ========================================================================
+
+CREATE TABLE Categories (
+    CategoryID INT AUTO_INCREMENT PRIMARY KEY,
+    CategoryName VARCHAR(100) NOT NULL UNIQUE,
+    Description VARCHAR(255)
+);
+-- VD: 'Laptop', 'PC', 'Monitor', 'Keyboard', 'Mouse'
+
+CREATE TABLE DeviceStatuses (
+    StatusID INT AUTO_INCREMENT PRIMARY KEY,
+    StatusName VARCHAR(50) NOT NULL UNIQUE,
+    Description VARCHAR(255)
+);
+-- VD: 'In Stock' (Trong kho), 'Received for Repair' (Đang nhận sửa)
+
+CREATE TABLE RepairStatuses (
+    StatusID INT AUTO_INCREMENT PRIMARY KEY,
+    StatusName VARCHAR(50) NOT NULL UNIQUE,
+    Description VARCHAR(255)
+);
+-- VD: 'Pending' (Chờ), 'Diagnosing' (Đang kiểm tra), 'Repaired' (Đã xong)
+
+CREATE TABLE TransactionTypes (
+    TransactionTypeID INT AUTO_INCREMENT PRIMARY KEY,
+    TypeName VARCHAR(50) NOT NULL UNIQUE
+);
+-- VD: 'Import' (Nhập hàng), 'Export' (Bán hàng)
+
+-- ========================================================================
+-- 2. PEOPLE & ENTITIES (Khách hàng & Nhân viên)
+-- ========================================================================
+
+CREATE TABLE Customers (
+    CustomerID INT AUTO_INCREMENT PRIMARY KEY,
+    FullName VARCHAR(150) NOT NULL,
+    PhoneNumber VARCHAR(20) NOT NULL UNIQUE,
+    Email VARCHAR(100),
+    Address TEXT,
+    CreatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- 2. Bảng Thông Tin Thiết Bị / Máy Khách (devices)
--- Lưu trữ cấu hình và tình trạng phần cứng lúc nhận máy
-CREATE TABLE devices (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    customer_id INT NOT NULL,
-    device_type VARCHAR(50) DEFAULT 'Laptop', -- Laptop hoặc PC
-    
-    -- Cấu hình (Specs)
-    spec_cpu VARCHAR(100),
-    spec_ram VARCHAR(100), -- VD: 8GB, 2 thanh, 3200MHz, Corsair
-    spec_storage VARCHAR(100), -- VD: 512GB, 1 thanh, SSD NVMe, Good, Kingston
-    spec_vga VARCHAR(100), -- VD: GTX 1650, 4GB
-    spec_psu VARCHAR(100), -- Nguồn (PC)
-    spec_mainboard VARCHAR(100),
-    
-    -- Tình trạng phần cứng sơ bộ (Hardware Checklist)
-    hw_camera VARCHAR(50) DEFAULT 'Bình thường', -- Mờ / Tịt / Bình thường
-    hw_mic VARCHAR(50) DEFAULT 'Bình thường', -- Rè / Tịt / Bình thường
-    hw_speaker VARCHAR(50) DEFAULT 'Bình thường', -- Rè / Tịt / Bình thường
-    hw_keyboard VARCHAR(50) DEFAULT 'Bình thường', -- Liệt / Tịt / Bình thường
-    hw_touchpad VARCHAR(50) DEFAULT 'Bình thường', -- Tịt / Lag / Bình thường
-    hw_battery VARCHAR(50) DEFAULT 'Bình thường', -- Sức khỏe / Dung lượng / Phồng
-    hw_screen VARCHAR(50) DEFAULT 'Bình thường', -- Tịt / Đốm / Trầy / Sọc / Mờ / Bể
-    
-    FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE
+CREATE TABLE Employees (
+    EmployeeID INT AUTO_INCREMENT PRIMARY KEY,
+    FullName VARCHAR(150) NOT NULL,
+    Role VARCHAR(50) NOT NULL, -- VD: 'Technician', 'Admin'
+    IsActive BOOLEAN DEFAULT TRUE
 );
 
--- 3. Bảng Kho Dịch Vụ, Linh Kiện & Máy Cũ (inventory)
-CREATE TABLE inventory (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    item_name VARCHAR(255) NOT NULL,
-    item_type VARCHAR(50) NOT NULL, -- 'Dịch vụ', 'Linh kiện', 'Máy cũ'
-    price DECIMAL(10, 2) NOT NULL,
-    warranty_months INT DEFAULT 0, -- Thời gian bảo hành (tháng)
-    stock_quantity INT DEFAULT 0,
-    description TEXT,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+-- ========================================================================
+-- 3. CORE DEVICE TABLE (Bảng thiết bị gốc - Super-type)
+-- ========================================================================
+
+CREATE TABLE Devices (
+    DeviceID INT AUTO_INCREMENT PRIMARY KEY,
+    CategoryID INT NOT NULL,
+    StatusID INT NOT NULL,
+    
+    -- Nếu OwnerCustomerID = NULL -> Hàng của tiệm. Có ID -> Máy của khách.
+    OwnerCustomerID INT NULL,
+    
+    Name VARCHAR(255) NOT NULL,
+    Brand VARCHAR(100) NOT NULL,
+    Model VARCHAR(100) NOT NULL,
+    SerialNumber VARCHAR(100) NULL, 
+    
+    CreatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    
+    FOREIGN KEY (CategoryID) REFERENCES Categories(CategoryID),
+    FOREIGN KEY (StatusID) REFERENCES DeviceStatuses(StatusID),
+    FOREIGN KEY (OwnerCustomerID) REFERENCES Customers(CustomerID) ON DELETE SET NULL
 );
 
--- 4. Bảng Phiếu Nhận Máy / Nhiệm Vụ (service_tickets)
--- Quản lý To-do list, tiến độ và báo giá
-CREATE TABLE service_tickets (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    customer_id INT NOT NULL,
-    device_id INT NOT NULL,
-    
-    reported_issue TEXT NOT NULL, -- Lỗi khách báo
-    created_by VARCHAR(50), -- Người lên đơn
-    assigned_tech VARCHAR(50), -- Kỹ thuật viên thực hiện
-    
-    service_location VARCHAR(100) DEFAULT 'Tại tiệm', -- Thời gian + địa điểm (nếu làm tận nhà)
-    appointment_time DATETIME, 
-    
-    status VARCHAR(50) DEFAULT 'Đang xử lý', -- Đang xử lý, Chờ linh kiện, Đã xong, Đã giao
-    total_quoted_price DECIMAL(10, 2) DEFAULT 0, -- Chốt giá tổng
-    
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    completed_at DATETIME,
-    
-    FOREIGN KEY (customer_id) REFERENCES customers(id),
-    FOREIGN KEY (device_id) REFERENCES devices(id)
+-- ========================================================================
+-- 4. DEVICE SPECIFIC TABLES (Các bảng vệ tinh - Sub-types 1:1)
+-- ========================================================================
+
+CREATE TABLE PCs (
+    DeviceID INT PRIMARY KEY,
+    CPU VARCHAR(100),
+    RAM VARCHAR(100),
+    Storage VARCHAR(100),
+    Motherboard VARCHAR(100),
+    PSU VARCHAR(100),
+    FOREIGN KEY (DeviceID) REFERENCES Devices(DeviceID) ON DELETE CASCADE
 );
 
--- 5. Bảng Chi Tiết Đơn (ticket_items)
--- Lưu lại đơn này đã xài những linh kiện/dịch vụ gì (để tính tổng tiền và bảo hành)
-CREATE TABLE ticket_items (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    ticket_id INT NOT NULL,
-    inventory_id INT NOT NULL,
-    quantity INT DEFAULT 1,
-    sale_price DECIMAL(10, 2) NOT NULL,
-    warranty_months INT DEFAULT 0,
+CREATE TABLE Laptops (
+    DeviceID INT PRIMARY KEY,
+    CPU VARCHAR(100),
+    RAM VARCHAR(100),
+    Storage VARCHAR(100),
+    GPU VARCHAR(100),
+    ScreenSize VARCHAR(50),
+    BatteryStatus VARCHAR(100),
+    FOREIGN KEY (DeviceID) REFERENCES Devices(DeviceID) ON DELETE CASCADE
+);
+
+CREATE TABLE Monitors (
+    DeviceID INT PRIMARY KEY,
+    ScreenSize VARCHAR(50),
+    Resolution VARCHAR(50),
+    RefreshRate VARCHAR(50),
+    PanelType VARCHAR(50),
+    FOREIGN KEY (DeviceID) REFERENCES Devices(DeviceID) ON DELETE CASCADE
+);
+
+CREATE TABLE Keyboards (
+    DeviceID INT PRIMARY KEY,
+    SwitchType VARCHAR(50),
+    Layout VARCHAR(50),
+    Connectivity VARCHAR(50),
+    FOREIGN KEY (DeviceID) REFERENCES Devices(DeviceID) ON DELETE CASCADE
+);
+
+CREATE TABLE Mice (
+    DeviceID INT PRIMARY KEY,
+    DPI INT,
+    SensorType VARCHAR(50),
+    Connectivity VARCHAR(50),
+    FOREIGN KEY (DeviceID) REFERENCES Devices(DeviceID) ON DELETE CASCADE
+);
+
+-- ========================================================================
+-- 5. INVENTORY MANAGEMENT (Quản lý kho)
+-- ========================================================================
+
+CREATE TABLE Inventories (
+    InventoryID INT AUTO_INCREMENT PRIMARY KEY,
+    DeviceID INT NOT NULL,
+    Quantity INT NOT NULL CHECK (Quantity >= 0),
+    StorageLocation VARCHAR(100), -- VD: 'Tủ A1'
+    LastUpdated TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (DeviceID) REFERENCES Devices(DeviceID) ON DELETE CASCADE
+);
+
+CREATE TABLE InventoryTransactions (
+    TransactionID INT AUTO_INCREMENT PRIMARY KEY,
+    DeviceID INT NOT NULL,
+    TransactionTypeID INT NOT NULL,
+    EmployeeID INT NOT NULL,
+    Quantity INT NOT NULL,
+    TransactionDate TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    Notes TEXT,
+    FOREIGN KEY (DeviceID) REFERENCES Devices(DeviceID),
+    FOREIGN KEY (TransactionTypeID) REFERENCES TransactionTypes(TransactionTypeID),
+    FOREIGN KEY (EmployeeID) REFERENCES Employees(EmployeeID)
+);
+
+-- ========================================================================
+-- 6. REPAIR MANAGEMENT (Quản lý sửa chữa)
+-- ========================================================================
+
+CREATE TABLE Repairs (
+    RepairID INT AUTO_INCREMENT PRIMARY KEY,
+    DeviceID INT NOT NULL,
+    CustomerID INT NOT NULL,
+    TechnicianID INT NULL,
+    RepairStatusID INT NOT NULL,
     
-    FOREIGN KEY (ticket_id) REFERENCES service_tickets(id) ON DELETE CASCADE,
-    FOREIGN KEY (inventory_id) REFERENCES inventory(id)
-);
-
--- 6. Bảng Lịch Sử Bảo Hành (warranty_logs)
--- Theo dõi số lần khách quay lại hỗ trợ
-CREATE TABLE warranty_logs (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    ticket_id INT NOT NULL,
-    handled_by VARCHAR(50) NOT NULL, -- KTV hỗ trợ
-    issue_description TEXT NOT NULL, -- Lỗi bảo hành
-    support_count INT DEFAULT 1, -- Tính số lần hỗ trợ
-    handled_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    IssueDescription TEXT NOT NULL,
+    Diagnosis TEXT,
+    Solution TEXT,
     
-    FOREIGN KEY (ticket_id) REFERENCES service_tickets(id) ON DELETE CASCADE
+    EstimatedCost DECIMAL(10,2),
+    ActualCost DECIMAL(10,2),
+    
+    CreatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CompletedAt TIMESTAMP NULL,
+    
+    FOREIGN KEY (DeviceID) REFERENCES Devices(DeviceID),
+    FOREIGN KEY (CustomerID) REFERENCES Customers(CustomerID),
+    FOREIGN KEY (TechnicianID) REFERENCES Employees(EmployeeID),
+    FOREIGN KEY (RepairStatusID) REFERENCES RepairStatuses(StatusID)
 );
 
--- 7. Bảng Hình Ảnh & File Đính Kèm (attachments)
--- Lưu ảnh máy khách, ảnh hóa đơn, ảnh linh kiện
-CREATE TABLE attachments (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    reference_id INT NOT NULL, -- ID của ticket, hoặc ID của inventory
-    reference_type VARCHAR(50) NOT NULL, -- 'ticket' (phiếu sửa), 'inventory' (máy cũ/linh kiện)
-    file_path VARCHAR(255) NOT NULL, -- Đường dẫn file lưu trên server (VD: /storage/images/...)
-    upload_type VARCHAR(50), -- 'Hóa đơn', 'Ảnh máy khách', 'Ảnh sản phẩm'
-    uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
--- 8. Bảng Kho Phần Mềm (software_apps)
--- Dành cho server lưu app crack
-CREATE TABLE software_apps (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    app_name VARCHAR(255) NOT NULL,
-    file_size VARCHAR(50),
-    category VARCHAR(50),
-    file_path VARCHAR(255) NOT NULL, -- Đường dẫn tới /storage/apps/
-    uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
--- 9. Bảng Cẩm Nang Lỗi & Quy Trình (knowledge_base)
-CREATE TABLE knowledge_base (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    title VARCHAR(255) NOT NULL,
-    issue_type VARCHAR(100),
-    solution_content TEXT NOT NULL,
-    created_by VARCHAR(50),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
+-- ========================================================================
+-- 7. INDEXES (Tối ưu hóa tốc độ tìm kiếm)
+-- ========================================================================
+CREATE INDEX idx_customers_phone ON Customers(PhoneNumber);
+CREATE INDEX idx_devices_serial ON Devices(SerialNumber);
+CREATE INDEX idx_repairs_status ON Repairs(RepairStatusID);
