@@ -1,0 +1,8 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* CSS ẩn giao diện khi in ấn */
+@media print {
+  .print-area { visibility: visible; width: 100%; max-width: 100%; border: none !important; box-shadow: none !important; }
+}
